@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="theme-color" content="#00875A">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="MRetportabl">
+  <title>MRetportabl — M.Ret Q&amp;A オフライン検索</title>
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body class="theme-light">
+
+  <!-- ==================== 1. 初回インポート・データ管理画面 ==================== -->
+  <div id="import-screen" class="import-screen hidden">
+    <div class="import-card">
+      <div class="import-header">
+        <div class="app-logo app-logo-lg"><img src="./cross_logo.png" alt="Logo" class="app-logo-img"></div>
+        <h1 class="import-title">MRetportabl</h1>
+        <p class="import-sub">M.Ret Q&amp;A（画像・PDF含む）を端末内に保存して、<br>完全オフラインで高速検索できるポータブルアプリです。</p>
+      </div>
+
+      <!-- 現在の保存状態サマリ -->
+      <div id="storage-summary" class="storage-summary hidden">
+        <div class="storage-summary-row">
+          <span>保存状態</span>
+          <strong id="storage-status-badge" class="status-ok">取り込み済み</strong>
+        </div>
+        <div class="storage-summary-row">
+          <span>Q&amp;A 件数</span>
+          <span id="storage-faq-count">-</span>
+        </div>
+        <div class="storage-summary-row">
+          <span>画像・PDF ファイル</span>
+          <span id="storage-file-count">-</span>
+        </div>
+        <div class="storage-summary-row">
+          <span>データ作成日</span>
+          <span id="storage-built-at">-</span>
+        </div>
+        <div class="storage-summary-row" id="storage-quota-row">
+          <span>端末ストレージ使用量</span>
+          <span id="storage-quota-text">-</span>
+        </div>
+      </div>
+
+      <!-- インポート手順＆ボタン -->
+      <div id="import-action-box" class="import-action-box">
+        <ol class="import-steps">
+          <li>USB / AirDrop 等でスマホに保存した <code>MRetportabl_data.mretpack</code> を用意します。</li>
+          <li>下のボタンからそのファイルを選択します（初回1回のみ）。</li>
+          <li>取り込み完了後は、<strong>電波のない場所でも完全オフライン</strong>で全件・画像・PDFが使えます。</li>
+        </ol>
+
+        <input type="file" id="pack-file-input" class="hidden">
+        <button type="button" id="btn-pick-pack" class="btn-primary btn-full btn-lg">
+          📂 データパックを選択して取り込む
+        </button>
+
+        <div id="import-error" class="import-error hidden"></div>
+      </div>
+
+      <!-- 取り込み進捗表示 -->
+      <div id="import-progress-box" class="import-progress-box hidden">
+        <div class="progress-title-row">
+          <strong id="progress-phase">データパックを解析中...</strong>
+          <span id="progress-percent" class="progress-pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="progress-bar" class="progress-bar" style="width: 0%;"></div>
+        </div>
+        <div class="progress-meta">
+          <span id="progress-detail">0 / 0 件</span>
+          <span id="progress-mb">0 MB / 0 MB</span>
+        </div>
+        <p class="progress-warn">※ 取り込み中は画面を閉じずにお待ちください（途中で止まっても同じファイルを選ぶと続きから再開できます）。</p>
+      </div>
+
+      <!-- フッターボタン（データあり時） -->
+      <div id="import-footer-actions" class="import-footer-actions hidden">
+        <button type="button" id="btn-return-app" class="btn-primary btn-full">🔍 Q&amp;A検索画面へ戻る</button>
+        <button type="button" id="btn-clear-data" class="btn-outline btn-danger-outline btn-full">🗑️ 端末内データを削除する</button>
+      </div>
+
+      <p class="import-note" id="sw-status-note">オフライン起動準備中...</p>
+    </div>
+  </div>
+
+  <!-- ==================== 2. メイン検索画面 ==================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="top-header">
+      <div class="header-left">
+        <div class="app-logo"><img src="./cross_logo.png" alt="Logo" class="app-logo-img"></div>
+        <div class="brand-wrap">
+          <h1 class="brand-title">MRetportabl</h1>
+          <div class="brand-sub" id="data-status-label">オフライン準備中...</div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="offline-pill" class="offline-pill" title="端末内データのみで動作中">📴 ローカル動作</span>
+        <button type="button" id="btn-open-data-mgr" class="btn-pill" title="データ取り込み・容量確認">📦 データ</button>
+        <button type="button" id="btn-theme-toggle" class="btn-icon" title="ダーク/ライト切替">🌙</button>
+      </div>
+    </header>
+
+    <!-- 検索＆折りたたみ絞り込みツールバー -->
+    <div class="qa-toolbar">
+      <div class="qa-search-row">
+        <div class="qa-search-box">
+          <span class="qa-search-icon">🔍</span>
+          <input type="search" id="qa-search-input" class="text-input qa-search-input" placeholder="警報名・症状・部品名で検索 (例: ポペット / 漏血 / 停電)..." autocomplete="off">
+          <button type="button" id="qa-search-clear" class="qa-clear-btn hidden" title="クリア">✕</button>
+        </div>
+        <button type="button" id="qa-search-btn" class="btn-primary qa-compact-btn">検索</button>
+        <button type="button" id="btn-qa-filter-toggle" class="btn-outline qa-compact-btn" title="装置・分類・添付で絞り込み">
+          ⚙️ 絞込<span id="qa-filter-badge" class="qa-filter-badge hidden">0</span>
+        </button>
+      </div>
+
+      <div class="qa-filter-row collapsed" id="qa-filter-panel">
+        <div class="chip-group" id="qa-device-chips">
+          <button type="button" class="chip active" data-device="">全装置</button>
+          <button type="button" class="chip" data-device="DCS-100NX">DCS-100NX</button>
+          <button type="button" class="chip" data-device="DCS-200Si">DCS-200Si</button>
+          <button type="button" class="chip" data-device="DBB-100NX">DBB-100NX</button>
+          <button type="button" class="chip" data-device="DBB-200Si">DBB-200Si</button>
+          <button type="button" class="chip" data-device="DAB-Si">DAB-Si</button>
+          <button type="button" class="chip" data-device="STG-55">STG-55</button>
+          <button type="button" class="chip" data-device="PUR-01">PUR-01</button>
+          <button type="button" class="chip" data-device="DRY-50A">DRY-50A</button>
+        </div>
+
+        <div class="qa-cat-row">
+          <select id="qa-cat-l2" class="select-input"><option value="">大分類: すべて</option></select>
+          <select id="qa-cat-l3" class="select-input" disabled><option value="">中分類: すべて</option></select>
+          <select id="qa-cat-l4" class="select-input" disabled><option value="">小分類: すべて</option></select>
+          <label class="checkbox-label">
+            <input type="checkbox" id="qa-attach-only">
+            <span>📎 添付ありのみ</span>
+          </label>
+          <button type="button" id="btn-qa-filter-clear" class="btn-link hidden">絞込解除</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PC: 左右2ペイン / スマホ: 一覧⇔詳細切替 -->
+    <main class="qa-workspace" id="qa-workspace">
+      <aside class="qa-list-pane" id="qa-list-pane">
+        <div class="qa-list-header">
+          <span id="qa-result-count">読み込み中...</span>
+        </div>
+        <div id="qa-results-list" class="qa-results-list"></div>
+      </aside>
+
+      <section class="qa-detail-pane" id="qa-detail-pane">
+        <div id="qa-detail-content" class="qa-detail-scroll">
+          <div class="empty-state">左の一覧からQ&amp;Aを選択すると、手順画像・添付PDF付きで回答が表示されます。</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== 3. 内蔵 PDF.js プレビューモーダル（iPhone/Android完全オフライン対応） ==================== -->
+  <div id="pdf-modal-backdrop" class="modal-backdrop hidden">
+    <div class="pdf-modal-card">
+      <div class="drawer-header">
+        <h3 id="pdf-modal-title" class="modal-title-ellipsis">📕 PDFプレビュー</h3>
+        <div class="drawer-actions">
+          <a id="pdf-download-btn" href="#" download class="btn-pill link-btn" title="端末へ保存/他アプリで開く">保存</a>
+          <button type="button" id="btn-close-pdf-modal" class="btn-icon" title="閉じる">✕</button>
+        </div>
+      </div>
+      <div class="pdf-toolbar">
+        <span id="pdf-page-info" class="pdf-page-info">読込中...</span>
+        <div class="pdf-zoom-group">
+          <button type="button" id="btn-pdf-zoom-out" class="btn-pill pdf-tool-btn" title="縮小">−</button>
+          <span id="pdf-zoom-label" class="pdf-zoom-label">100%</span>
+          <button type="button" id="btn-pdf-zoom-in" class="btn-pill pdf-tool-btn" title="拡大">＋</button>
+          <button type="button" id="btn-pdf-zoom-fit" class="btn-pill pdf-tool-btn" title="幅に合わせる">幅調整</button>
+        </div>
+      </div>
+      <div id="pdf-pages-container" class="pdf-pages-container"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 4. 画像拡大ライトボックス（ズーム対応） ==================== -->
+  <div id="img-lightbox" class="modal-backdrop hidden">
+    <div class="lightbox-shell">
+      <div class="lightbox-bar">
+        <span id="lightbox-caption" class="lightbox-caption">画像プレビュー</span>
+        <div class="lightbox-btns">
+          <button type="button" id="btn-lb-zoom-out" class="btn-pill pdf-tool-btn">−</button>
+          <button type="button" id="btn-lb-zoom-reset" class="btn-pill pdf-tool-btn">100%</button>
+          <button type="button" id="btn-lb-zoom-in" class="btn-pill pdf-tool-btn">＋</button>
+          <button type="button" id="btn-close-lightbox" class="btn-icon">✕</button>
+        </div>
+      </div>
+      <div id="lightbox-stage" class="lightbox-stage">
+        <img id="lightbox-img" src="" alt="拡大画像">
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- すべてローカル同梱・外部CDN通信ゼロ -->
+  <script src="./vendor/pdfjs/pdf.min.js"></script>
+  <script src="./search_engine.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
